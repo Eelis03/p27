@@ -1,8 +1,8 @@
 window.KILIT = {
- "tuz": "NwFvAnX1vyb5sMT37096rA==",
+ "tuz": "jCi+JdzBVAgYnPXD1pBR9g==",
  "tur": 2000000,
  "parca": 524288,
- "m": "c518c0d5d6908c26",
+ "m": "3213bba2ed5d3433",
  "betikler": [
   "assets/pdf-bilgi.js",
   "assets/vendor/page-flip.browser.js",
