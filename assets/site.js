@@ -260,12 +260,17 @@
     const dugme = $("#ses-dugme"), ac = $("#muzik-ac"), kutu = $("#yt-kutu");
 
     function yukle() {
-      window.onYouTubeIframeAPIReady = () => {
+      const hazirOl = () => {
+        if (ytHazirsa.oldu) return; // betik iki kez gelirse oynatıcı bir kez kurulsun
         ytHazirsa.oldu = true;
         oynaticiKur(0);
         ytBekleyenler.splice(0).forEach((f) => { try { f(); } catch (e) { console.info(e); } });
       };
-      betikYukle(0);
+      window.onYouTubeIframeAPIReady = hazirOl;
+      // şifre ekranı API'yi önceden yüklediyse beklemeden kur
+      if (window.YT && YT.Player) { hazirOl(); return; }
+      if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) betikYukle(0);
+      else setTimeout(() => { if (!ytHazirsa.oldu) betikYukle(0); }, 6000); // önden yükleme takıldıysa kendisi dener
     }
     function oynaticiKur(deneme) {
       try {
