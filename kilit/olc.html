@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>The Playbook</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#07080f;color:#f3dca2;font:18px/1.5 Georgia,serif;text-align:center}b{font-size:2.4rem}</style></head>
+<body><p>Şifre denemesi bu cihazda ne kadar sürüyor?<br><b id="s">ölçülüyor…</b><br><small id="d"></small></p>
+<script src="ayar.js"></script>
+<script>
+// Bir şifre denemesinin (PBKDF2) bu cihazdaki süresini ölçer. Şifre ya da içerik çözmez.
+(async () => {
+  const n = window.KILIT.tur, k = await crypto.subtle.importKey("raw", new TextEncoder().encode("0000"), "PBKDF2", false, ["deriveKey"]);
+  const olc = async () => { const t = performance.now(); await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: new Uint8Array(16), iterations: n }, k, { name: "AES-GCM", length: 256 }, false, ["decrypt"]); return performance.now() - t; };
+  const s = []; for (let i = 0; i < 3; i++) s.push(await olc());
+  const ort = s.reduce((a, b) => a + b) / s.length;
+  document.getElementById("s").textContent = (ort / 1000).toFixed(2).replace(".", ",") + " sn";
+  document.getElementById("d").textContent = n.toLocaleString("tr-TR") + " tur · 3 ölçüm: " + s.map((x) => Math.round(x) + " ms").join(", ");
+})();
+</script></body></html>

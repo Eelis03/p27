@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07080f">
+<meta name="referrer" content="no-referrer">
+<meta property="og:title" content="The Playbook">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<meta name="description" content="The Playbook">
+<meta name="robots" content="noindex,nofollow">
+<title>The Playbook</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='6' width='44' height='52' rx='4' fill='%23141019'/%3E%3Crect x='14' y='10' width='36' height='44' rx='2' fill='none' stroke='%23d8b36a' stroke-width='2'/%3E%3Cpath d='M32 42c-6-4.5-10-8-10-12a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 4-4 7.5-10 12z' fill='%23d8b36a'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fontlar/PlayfairDisplay-latin-48d1e9.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/fontlar/fontlar.css">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="kilit/kilit.css">
+</head>
+<body class="intro kilitli">
+<!-- Şifre ekranı (yalnız yayın paketinde) -->
+<div class="kilit" id="kilit" role="dialog" aria-modal="true" aria-labelledby="kilit-soru">
+  <canvas class="kilit-kar" id="kilit-kar" aria-hidden="true"></canvas>
+  <div class="kilit-hale" aria-hidden="true"></div>
+  <form class="kilit-kart" id="kilit-form" autocomplete="off" novalidate>
+    <p class="kilit-ust"><span class="kilit-cizgi-k"></span><span class="kilit-marka">The Playbook</span><span class="kilit-cizgi-k"></span></p>
+    <p class="kilit-etiket">Gizli bölüm</p>
+    <div class="kilit-muhur" id="kilit-muhur" aria-hidden="true">
+      <svg class="km-halka" viewBox="0 0 160 160">
+        <circle cx="80" cy="80" r="74" fill="none" stroke="url(#altin-cizgi)" stroke-width="1"/>
+        <circle class="km-noktali" cx="80" cy="80" r="68.5" fill="none" stroke="url(#altin-cizgi)" stroke-width=".7" stroke-dasharray="1.2 4.2" opacity=".75"/>
+        <circle class="km-iz" cx="80" cy="80" r="62" fill="none" stroke="rgba(216,179,106,.12)" stroke-width="2.2"/>
+        <circle class="km-ilerleme" id="km-ilerleme" cx="80" cy="80" r="62" fill="none" stroke="url(#altin-cizgi)" stroke-width="2.2" stroke-linecap="round" pathLength="100" transform="rotate(-90 80 80)"/>
+      </svg>
+      <svg class="km-kilit" viewBox="0 0 64 80">
+        <path class="km-kanca" d="M18 38V25a14 14 0 0 1 28 0v13" fill="none" stroke="url(#altin-dolgu)" stroke-width="5" stroke-linecap="round"/>
+        <rect x="8" y="36" width="48" height="38" rx="7" fill="url(#altin-dolgu)"/>
+        <rect x="11.5" y="39.5" width="41" height="31" rx="4.5" fill="none" stroke="#5a4320" stroke-width=".8" opacity=".55"/>
+        <path class="km-kalp" d="M32 63c-5.4-3.9-8.8-6.9-8.8-10.4a4.3 4.3 0 0 1 8.8-1.2 4.3 4.3 0 0 1 8.8 1.2c0 3.5-3.4 6.5-8.8 10.4z" fill="#3a2614" opacity=".82"/>
+      </svg>
+      <span class="km-yuzde" id="km-yuzde"></span>
+    </div>
+    <h1 class="kilit-soru" id="kilit-soru">En sevdiğim tarih?</h1>
+    <div class="kilit-alan">
+      <input class="kilit-giris" id="kilit-giris" type="text" inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="gün · ay" aria-labelledby="kilit-soru" aria-describedby="kilit-ipucu">
+      <button class="kilit-klavye" id="kilit-klavye" type="button" aria-label="Harf klavyesine geç" title="Ay adını yazmak için">abc</button>
+      <span class="kilit-cizgi" aria-hidden="true"></span>
+    </div>
+    <button class="dugme-ana kilit-dugme" id="kilit-dugme" type="submit"><span>Kilidi aç</span></button>
+    <p class="kilit-ipucu" id="kilit-ipucu" aria-live="polite"></p>
+  </form>
+  <p class="kilit-durum" id="kilit-durum" aria-live="polite"</p>
+</div>
+
+<canvas id="kar" aria-hidden="true"></canvas>
+<div class="bokeh-kap" aria-hidden="true"><div class="bokeh"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+
+<main>
+  <!-- 1. Açılış: kitap -->
+  <section id="sahne-kapak" class="sahne aktif" aria-label="Kapak">
+    <div class="spot" aria-hidden="true"><span class="spot-huzme"></span><span class="spot-zemin"></span></div>
+    <div class="kapak-alan">
+      <div class="kitap3d-kap" id="kitap3d-kap">
+        <div class="kitap3d" id="kitap3d">
+          <div class="k3-arka"></div>
+          <div class="k3-kenar-sag"></div>
+          <div class="k3-kenar-ust"></div>
+          <div class="k3-kenar-alt"></div>
+          <div class="k3-ic" id="k3-ic">
+            <div class="k3-ic-yazi">
+              <span class="k3-ic-ust">ithaf</span>
+              <span class="k3-ic-ad" data-metin="ithaf_baslik"></span>
+            </div>
+          </div>
+          <div class="k3-kapak" id="k3-kapak">
+            <div class="k3-on">
+              <div class="k3-sirt"><i></i><i></i><i></i><i></i></div>
+              <svg class="kapak-cerceve" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">
+                <rect x="1.2" y="1.2" width="97.6" height="137.6" fill="none" stroke="url(#altin-cizgi)" stroke-width=".55" vector-effect="non-scaling-stroke"/>
+                <rect x="3" y="3" width="94" height="134" fill="none" stroke="url(#altin-cizgi)" stroke-width=".3" opacity=".55" vector-effect="non-scaling-stroke"/>
+              </svg>
+              <span class="kose k1"></span><span class="kose k2"></span><span class="kose k3"></span><span class="kose k4"></span>
+              <div class="kapak-yazi">
+                <span class="kapak-ust" data-metin="kapak_ust"></span>
+                <h1 class="kapak-baslik"><span class="kb-the">The</span><span class="kb-pb" data-metin-kapak></span></h1>
+                <svg class="kapak-cizgi" viewBox="0 0 160 14" aria-hidden="true"><path d="M4 7h54M102 7h54" stroke="currentColor" stroke-width=".8"/><path d="M80 1.5 86 7l-6 5.5L74 7z" fill="none" stroke="currentColor" stroke-width=".9"/><circle cx="66" cy="7" r="1.3" fill="currentColor"/><circle cx="94" cy="7" r="1.3" fill="currentColor"/></svg>
+                <span class="kapak-alt" data-metin="kapak_alt"></span>
+                <div class="madalyon" id="madalyon" aria-hidden="true"></div>
+                <span class="kapak-kucuk" data-metin="kapak_kucuk"></span>
+              </div>
+              <div class="parilti"></div>
+            </div>
+            <div class="k3-kapak-ic" id="k3-kapak-ic"></div>
+          </div>
+          <div class="kurdele"></div>
+        </div>
+        <div class="kitap-golge"></div>
+      </div>
+      <div class="kapak-alt-blok">
+        <button class="dugme-ana" id="kitabi-ac" type="button"><span data-metin="kapak_dugme"></span></button>
+        <p class="ipucu">sesi aç, müzik var ♪</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Kitap: kurallar -->
+  <section id="sahne-kitap" class="sahne" aria-label="Kurallar">
+    <div class="kitap-alan" id="kitap-alan">
+      <div class="kitap-cerceve" id="kitap-cerceve">
+        <div class="kitap-tasiyici" id="kitap-tasiyici"></div>
+      </div>
+    </div>
+    <nav class="kitap-nav" aria-label="Sayfa gezintisi">
+      <button class="nav-ok" id="onceki" type="button" aria-label="Önceki sayfa">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <span class="sayac-kap"><span class="sayac" id="sayac">Önsöz</span><span class="ilerleme" aria-hidden="true"><i id="ilerleme"></i></span></span>
+      <button class="nav-ok" id="sonraki" type="button" aria-label="Sonraki sayfa">
+        <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="nav-ses" id="sayfa-sesi" type="button" aria-label="Sayfa sesini kapat" aria-pressed="true" title="Sayfa sesi">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h8.5L18 9v10.5H5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M13.5 4.5V9H18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path class="ses-dalga" d="M8.5 13.5c1-1 2-1 3 0s2 1 3 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path class="ses-cizik" d="M4 20 19 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
+    </nav>
+    <button class="atla" id="atla-foto" type="button">fotoğraflara atla <span aria-hidden="true">→</span></button>
+    <p class="kaydir-ipucu" id="kaydir-ipucu">sayfayı çevirmek için kaydır</p>
+  </section>
+
+  <!-- 3. Fotoğraflar -->
+  <section id="sahne-foto" class="sahne kaydirilir" aria-label="Fotoğraflar">
+    <div class="sicak-isik" aria-hidden="true"></div>
+    <header class="bolum-baslik">
+      <p class="kucuk-baslik ust" data-metin="foto_alt"></p>
+      <h2 class="el-yazi" data-metin="foto_baslik"></h2>
+      <svg class="bolum-sus" viewBox="0 0 160 14" aria-hidden="true"><path d="M4 7h54M102 7h54" stroke="currentColor" stroke-width=".8"/><path d="M80 1.5 86 7l-6 5.5L74 7z" fill="none" stroke="currentColor" stroke-width=".9"/><circle cx="66" cy="7" r="1.3" fill="currentColor"/><circle cx="94" cy="7" r="1.3" fill="currentColor"/></svg>
+    </header>
+    <div class="ipler" id="ipler"></div>
+    <div class="bolum-son">
+      <button class="dugme-ana" id="panoya-gec" type="button"><span data-metin="foto_dugme"></span></button>
+    </div>
+  </section>
+
+  <!-- 4. Mesaj panosu -->
+  <section id="sahne-pano" class="sahne kaydirilir" aria-label="Mesaj panosu">
+    <div class="pano-alan">
+      <div class="pano" id="pano">
+        <div class="pano-isiklar" id="pano-isiklar" aria-hidden="true"></div>
+        <div class="pano-afis"><span class="afis-yazi" data-metin="pano_baslik"></span><span class="afis-yil" data-metin="pano_yil"></span></div>
+        <div class="pano-notlar" id="pano-notlar"></div>
+        <button class="zarf-kucuk" id="zarf-kucuk" type="button" aria-label="Zarfı aç">
+          <span class="zk-govde"></span><span class="zk-kapak"></span><span class="zk-muhur"></span>
+          <span class="zk-yazi" data-metin="zarf_yazi"></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Kapanış kartı -->
+  <section id="sahne-kart" class="sahne" aria-label="Kart">
+    <div class="kart-alan" id="kart-alan">
+      <div class="zarf" id="zarf">
+        <div class="zarf-arka"></div>
+        <div class="zarf-mektup"><span></span></div>
+        <div class="zarf-cep"></div>
+        <div class="zarf-kapak"></div>
+        <div class="muhur" id="muhur" aria-hidden="true">
+          <span class="muhur-yari sol"></span><span class="muhur-yari sag"></span>
+        </div>
+      </div>
+      <p class="zarf-ipucu" id="zarf-ipucu">mührü kır <span aria-hidden="true">♥</span></p>
+      <div class="mektup-kap" id="mektup-kap">
+        <article class="mektup" id="mektup">
+          <div class="mektup-icerik">
+            <h2 class="mektup-baslik" id="mektup-baslik"></h2>
+            <div class="mektup-metin" id="mektup-metin"></div>
+            <p class="mektup-imza"><span id="imza"></span><small id="imza-alt"></small></p>
+            <div class="mektup-video" id="mektup-video">
+              <div class="video-cerceve"><div id="yt-video"></div></div>
+            </div>
+            <div class="yilbasi" id="yilbasi" role="button" tabindex="0" aria-label="2027'ye geri sayım"></div>
+            <div class="indir-alan">
+              <a class="indir" id="indir" href="#" download="Bizim-Playbook-2027.pdf">
+                <span class="indir-ikon" aria-hidden="true"><svg viewBox="0 0 40 48"><path d="M6 3h22l8 8v34H6z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M28 3v8h8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M21 19v15m-6-6 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 39h14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                <span class="indir-yazi"><b>Dijital kopyanı indir</b><small id="indir-bilgi">PDF</small></span>
+              </a>
+            </div>
+            <div class="mektup-dugmeler">
+              <button class="dugme-ikincil" id="bastan" type="button"><span data-metin="kart_tekrar"></span></button>
+              <button class="dugme-ikincil" id="kitaba-don" type="button"><span data-metin="kart_kitap"></span></button>
+            </div>
+          </div>
+        </article>
+        <div class="mektup-kanat" aria-hidden="true">
+          <div class="kanat-on"><span class="kanat-yazi">Mutlu Yıllar</span><span class="kanat-alt">2027</span></div>
+          <div class="kanat-arka"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<canvas id="konfeti" aria-hidden="true"></canvas>
+<canvas id="isilti" aria-hidden="true"></canvas>
+
+<!-- Açılış perdesi -->
+<div class="perde" id="perde" aria-hidden="true">
+  <div class="perde-an">
+    <svg class="perde-kravat" viewBox="0 0 40 64"><path pathLength="1" d="M14 2h12l-2 8h-8z M16 10h8l5 34-9 16-9-16z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path pathLength="1" d="M16.5 18l7 7M15.5 27l10 10M15 37l9 9" fill="none" stroke="currentColor" stroke-width=".8"/></svg>
+    <p class="perde-soz"><span>Suit</span> <span>up.</span></p>
+  </div>
+</div>
+<div class="gren" aria-hidden="true"></div>
+<div class="vinyet" aria-hidden="true"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="altin-cizgi" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8f6a2f"/><stop offset=".3" stop-color="#f3dca2"/><stop offset=".55" stop-color="#b98b45"/><stop offset=".8" stop-color="#f6e2ad"/><stop offset="1" stop-color="#9c7535"/>
+    </linearGradient>
+    <linearGradient id="altin-dolgu" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a7813f"/><stop offset=".35" stop-color="#f3dca2"/><stop offset=".6" stop-color="#c39549"/><stop offset=".85" stop-color="#f1d796"/><stop offset="1" stop-color="#9c7535"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<!-- Büyüteç -->
+<div class="buyutec" id="buyutec" hidden>
+  <button class="buyutec-kapat" id="buyutec-kapat" type="button" aria-label="Kapat">×</button>
+  <figure class="buyutec-icerik"><img id="buyutec-img" alt=""><figcaption id="buyutec-yazi"></figcaption></figure>
+</div>
+
+<!-- Müzik -->
+<button class="ses-dugme" id="ses-dugme" type="button" aria-label="Müziği kapat" hidden>
+  <span class="ses-cubuk"></span><span class="ses-cubuk"></span><span class="ses-cubuk"></span><span class="ses-cubuk"></span>
+</button>
+<button class="muzik-ac" id="muzik-ac" type="button" hidden><span data-metin="muzik_ac"></span></button>
+<div class="yt-kutu" id="yt-kutu" aria-hidden="true">
+  <div id="yt"></div>
+  <p class="yt-yazi" data-metin="muzik_dokun"></p>
+  <button class="yt-kapat" id="yt-kapat" type="button" aria-label="Kapat">×</button>
+</div>
+
+<script src="kilit/ayar.js"></script>
+<script src="kilit/kilit.js"></script>
+</body>
+</html>
