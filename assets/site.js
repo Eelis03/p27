@@ -285,15 +285,15 @@
           },
         });
       } catch (e) { console.info("Müzik oynatıcısı kurulamadı."); kapat(); return; }
-      // iframe ağ yüzünden yarıda kalırsa (hazır olmazsa) oynatıcıyı yeniden kur; en çok iki kez
+      // iframe ağ yüzünden yarıda kalırsa (hazır olmazsa) oynatıcıyı yeniden kur; en çok beş kez
       setTimeout(() => {
-        if (hazir || olu || deneme >= 2) return;
+        if (hazir || olu || deneme >= 5) return;
         try { p.destroy(); } catch (e) { /* */ }
         document.querySelectorAll("#yt").forEach((e) => e.remove());
         const yer = document.createElement("div"); yer.id = "yt";
         kutu.insertBefore(yer, kutu.firstChild);
         oynaticiKur(deneme + 1);
-      }, 10000);
+      }, 7000);
     }
     function betikYukle(deneme) { // ağ anlık koparsa iki kez daha dener
       const s = document.createElement("script");
