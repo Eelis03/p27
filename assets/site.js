@@ -256,7 +256,7 @@
   const Muzik = (() => {
     const HEDEF_SES = 15;
     let p = null, hazir = false, istendi = false, caliyor = false, sessiz = false, olu = false, durduruldu = false;
-    let parca = PARCALAR.ilk, solma = null, kontrol = null;
+    let parca = PARCALAR.ilk, solma = null, kontrol = null, onden = null;
     const dugme = $("#ses-dugme"), ac = $("#muzik-ac"), kutu = $("#yt-kutu");
 
     function yukle() {
@@ -309,6 +309,11 @@
     function kapat() { olu = true; dugme.hidden = true; ac.hidden = true; kutu.classList.remove("goster"); }
     function durum(e) {
       if (e.data === 1) { // oynuyor
+        if (onden) { // önden yüklenen şarkı tamponlandı: başında beklesin
+          onden = null; p.pauseVideo(); p.seekTo(0, true);
+          if (!sessiz) p.unMute();
+          return;
+        }
         if (durduruldu) { p.pauseVideo(); return; }
         caliyor = true; ac.hidden = true; kutu.classList.remove("goster");
         dugme.hidden = false; dugme.classList.toggle("kapali", sessiz);
@@ -326,7 +331,7 @@
         v = Math.min(HEDEF_SES, v + 1);
         try { p.setVolume(v); } catch (e) { clearInterval(solma); }
         if (v >= HEDEF_SES) clearInterval(solma);
-      }, 160);
+      }, 80);
     }
     function cal() {
       if (olu || !p || durduruldu) return;
@@ -346,8 +351,14 @@
       solma = setInterval(() => {
         v = Math.max(0, v - 1.5);
         try { p.setVolume(v); } catch (e) { /* */ }
-        if (v <= 0) { clearInterval(solma); try { p.pauseVideo(); } catch (e) { /* */ } }
+        if (v <= 0) { clearInterval(solma); try { p.pauseVideo(); } catch (e) { /* */ } ondenYukle(PARCALAR.ikinci); }
       }, 70);
+    }
+    // video oynarken sıradaki şarkıyı sessizce tamponla; video bitince beklemeden başlasın
+    function ondenYukle(id) {
+      if (olu || !p || !hazir || parca === id) return;
+      parca = id; onden = id; caliyor = false;
+      try { p.mute(); p.setVolume(0); p.loadVideoById({ videoId: id, startSeconds: 0 }); } catch (e) { onden = null; }
     }
     // başka bir şarkıya geç ve aynı kısık sesle, yumuşak girişle çal
     function parcaCal(id) {
@@ -357,6 +368,7 @@
       if (!p || !hazir) { parca = id; return; }
       clearInterval(solma);
       try { p.setVolume(0); } catch (e) { /* */ }
+      onden = null;
       if (id !== parca) {
         parca = id;
         caliyor = false;
