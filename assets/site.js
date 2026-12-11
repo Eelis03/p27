@@ -277,15 +277,30 @@
     const dinleyiciler = [];
     let p = null, hazir = false, istendi = false, caliyor = false, sessiz = false, olu = false, durduruldu = false;
     let parca = PARCALAR.ilk, solma = null, kontrol = null, onden = null, surprizDeneme = 0, bekci = null;
-    function yenidenYukle() {
-      try { onden = null; p.setVolume(0); if (!sessiz) p.unMute(); p.loadVideoById({ videoId: parca, startSeconds: bas(parca) }); sesiAc(); } catch (e) { /* */ }
+    // Ortasından başlayacak şarkı: telefonda "startSeconds" ile yükleme takılıyor. Şarkı baştan ve sessiz
+    // yüklenir, çalmaya başlayınca hedef saniyeye sarılır; ses ancak oraya varınca açılır. Birkaç saniyede
+    // varamazsa şarkı başından çalar (sessiz kalmaktan iyidir).
+    let hedef = null, hedefArandi = false, hedefZ = null;
+    function yukleVeSar(id) {
+      const b = bas(id);
+      hedef = b > 0 ? b : null; hedefArandi = false; clearTimeout(hedefZ);
+      p.loadVideoById({ videoId: id });
     }
-    // sürpriz şarkısı başlamazsa: önce aynı yerden bir kez daha, o da olmazsa şarkının başından
+    function hedefeVarilamadi() {
+      if (hedef == null || olu || !p) return;
+      console.info("Şarkı ortasından açılamadı, baştan çalıyor.");
+      ileriSarmaYok = true; hedef = null;
+      try { p.seekTo(0, true); if (!onden && !durduruldu) { sesiAc(); p.playVideo(); } } catch (e) { /* */ }
+    }
+    function yenidenYukle() {
+      try { onden = null; p.setVolume(0); if (!sessiz) p.unMute(); yukleVeSar(parca); if (hedef == null) sesiAc(); } catch (e) { /* */ }
+    }
+    // sürpriz şarkısı hiç başlamazsa (ağ koptu): şarkının başından yeniden yükle, en çok iki kez
     function surprizYeniden() {
       if (surprizDeneme >= 2) return;
       surprizDeneme++;
-      if (surprizDeneme === 2) ileriSarmaYok = true;
-      console.info(surprizDeneme === 2 ? "Şarkı ortasından açılamadı, baştan çalıyor." : "Şarkı gecikti, yeniden yükleniyor.");
+      ileriSarmaYok = true;
+      console.info("Şarkı gecikti, baştan yeniden yükleniyor.");
       yenidenYukle(); bekciKur();
     }
     function bekciKur() {
@@ -293,7 +308,7 @@
       bekci = setTimeout(() => {
         if (olu || !p || parca !== PARCALAR.surpriz || caliyor || durduruldu) return;
         surprizYeniden();
-      }, surprizDeneme ? 4000 : 5000);
+      }, 6000);
     }
     const dugme = $("#ses-dugme"), ac = $("#muzik-ac"), kutu = $("#yt-kutu");
 
@@ -352,6 +367,16 @@
     function kapat() { olu = true; dugme.hidden = true; ac.hidden = true; kutu.classList.remove("goster"); }
     function durum(e) {
       if (e.data === 1) { // oynuyor
+        if (hedef != null) {
+          let c = 0;
+          try { c = p.getCurrentTime(); } catch (err) { /* */ }
+          if (c < hedef - 1) { // henüz şarkının başında: sessizce hedefe sar
+            if (!hedefArandi) { hedefArandi = true; p.seekTo(hedef, true); clearTimeout(hedefZ); hedefZ = setTimeout(hedefeVarilamadi, 3500); }
+            return;
+          }
+          hedef = null; clearTimeout(hedefZ); // hedefe varıldı
+          if (!onden && !durduruldu) sesiAc();
+        }
         if (onden) { // önden yüklenen şarkı tamponlandı: başında beklesin
           onden = null; p.pauseVideo(); p.seekTo(bas(parca), true);
           if (!sessiz) p.unMute();
@@ -395,9 +420,10 @@
     function cal() {
       if (olu || !p || durduruldu) return;
       try { if (!sessiz) p.unMute(); p.playVideo(); } catch (e) { return; }
-      sesiAc();
+      if (hedef == null) sesiAc(); else try { p.setVolume(0); } catch (e) { /* hedefe varınca açılır */ }
       clearTimeout(kontrol);
-      kontrol = setTimeout(() => { if (!caliyor && !olu && !durduruldu) ac.hidden = false; }, 2600);
+      // sürpriz şarkısı sarma ya da yeniden yükleme sürerken "müziği aç" erken çıkmasın
+      kontrol = setTimeout(() => { if (!caliyor && !olu && !durduruldu) ac.hidden = false; }, parca === PARCALAR.surpriz ? 14000 : 2600);
     }
     // yumuşakça kıs ve durdur (mektuptaki video oynarken)
     function durdur() {
@@ -417,7 +443,7 @@
     function ondenYukle(id) {
       if (olu || !p || !hazir || parca === id) return;
       parca = id; onden = id; caliyor = false;
-      try { p.mute(); p.setVolume(0); p.loadVideoById({ videoId: id, startSeconds: bas(id) }); } catch (e) { onden = null; }
+      try { p.mute(); p.setVolume(0); yukleVeSar(id); } catch (e) { onden = null; }
     }
     // başka bir şarkıya geç ve aynı kısık sesle, yumuşak girişle çal
     function parcaCal(id) {
@@ -431,7 +457,7 @@
       if (id !== parca) {
         parca = id;
         caliyor = false;
-        try { p.loadVideoById({ videoId: id, startSeconds: bas(id) }); } catch (e) { return; }
+        try { yukleVeSar(id); } catch (e) { return; }
       }
       cal();
     }
@@ -492,8 +518,29 @@
   /* ================= MEKTUPTAKİ VİDEO (Shorts) ================= */
   const Video = (() => {
     const ID = "dALDVVX1UNY"; // HIMYM, "Our wedding is gonna be legendary"
-    let p = null, zamanlayici = null, kuruldu = false;
+    let p = null, zamanlayici = null, kuruldu = false, yoklama = null, bitti = false, sonZaman = 0, tetik = null;
     const kap = $("#mektup-video");
+    // Gömülü Shorts sonunda durmayıp başa dönebiliyor (bitti/0 hiç gelmiyor): sonu zamandan da yakala.
+    // Sona ~0,3 sn kala ya da zaman sondan başa sıçrayınca video durur ve "bitti" akışı bir kez çalışır.
+    function bitir(neden) {
+      if (bitti) return;
+      bitti = true; tetik = neden;
+      try { p.pauseVideo(); } catch (e) { /* */ }
+      clearTimeout(zamanlayici);
+      zamanlayici = setTimeout(() => { zamanlayici = null; Muzik.ikinciSarki(); }, 1000); // 1 sn sonra ikinci şarkı
+    }
+    function yokla() {
+      try {
+        if (p.getPlayerState() !== 1) return;
+        const d = p.getDuration(), c = p.getCurrentTime();
+        if (!(d > 1)) return;
+        if (bitti && c < d - 1.5 && sonZaman < d - 1.5) { // yeniden oynatılıyor: müzik dursun, akış yeniden kurulabilir
+          bitti = false; clearTimeout(zamanlayici); zamanlayici = null; Muzik.durdur();
+        }
+        if (!bitti && (c >= d - .3 || (sonZaman > d - 1.5 && c < sonZaman - 1))) bitir(c >= d - .3 ? "zaman" : "sicrama");
+        sonZaman = c;
+      } catch (e) { /* */ }
+    }
     function kur() {
       if (kuruldu) return;
       kuruldu = true;
@@ -515,10 +562,12 @@
         events: {
           onReady: () => { hazir = true; },
           onStateChange: (e) => {
-            if (e.data === 1) { clearTimeout(zamanlayici); zamanlayici = null; Muzik.durdur(); } // oynuyor: müzik kısılıp dursun
-            else if (e.data === 0 && !zamanlayici) { // bitti: 1 sn sonra ikinci şarkı (YouTube "bitti"yi iki kez bildirebilir; sayaç yeniden başlamaz)
-              zamanlayici = setTimeout(() => { zamanlayici = null; Muzik.ikinciSarki(); }, 1000);
-            }
+            if (e.data === 1) { // oynuyor: müzik kısılıp dursun
+              try { if (p.getCurrentTime() < p.getDuration() - 1.5) bitti = false; } catch (err) { /* */ }
+              if (bitti) return; // sonda durdurulan video kendiliğinden kıpırdadı: akışı bozma
+              clearTimeout(zamanlayici); zamanlayici = null; Muzik.durdur();
+              if (!yoklama) yoklama = setInterval(yokla, 100);
+            } else if (e.data === 0) bitir("durum"); // YouTube "bitti"yi bildirirse de aynı akış (bir kez)
             // durdurulursa (2) bir şey yapılmaz
           },
           onError: (e) => { console.info("Video oynatılamadı (YouTube kodu " + e.data + ")."); yedek(); },
@@ -531,7 +580,8 @@
     return {
       kur,
       dur() { clearTimeout(zamanlayici); zamanlayici = null; try { if (p && p.pauseVideo) p.pauseVideo(); } catch (e) { /* */ } },
-      sifirla() { clearTimeout(zamanlayici); zamanlayici = null; try { if (p && p.stopVideo) p.stopVideo(); } catch (e) { /* */ } },
+      sifirla() { clearTimeout(zamanlayici); zamanlayici = null; bitti = false; sonZaman = 0; try { if (p && p.stopVideo) p.stopVideo(); } catch (e) { /* */ } },
+      durum: () => ({ bitti, tetik }),
       get p() { return p; },
     };
   })();
@@ -1330,7 +1380,7 @@
           gozlemci.unobserve(g.target);
         });
       }, { root: mektup, threshold: .12, rootMargin: "0px 0px -6% 0px" });
-      $$("#mektup-metin p, .mektup-imza, .mektup-video, .yilbasi, .indir-alan, .ps-alan, .mektup-dugmeler", kap).forEach((e) => gozlemci.observe(e));
+      $$("#mektup-metin p, .mektup-imza, .mektup-video, .yilbasi, .indir-alan, .mektup-dugmeler", kap).forEach((e) => gozlemci.observe(e));
     }
     async function ac() {
       if (acildi) return;
@@ -1389,7 +1439,7 @@
           dogrudanAcik = false; acildi = true;
           zarf.classList.add("kirik", "acik", "gidiyor");
           kap.classList.add("gorunur", "acik", "yazili");
-          $$("#mektup-metin p, .mektup-imza, .mektup-video, .yilbasi, .indir-alan, .ps-alan, .mektup-dugmeler", kap).forEach((e) => e.classList.add("gor"));
+          $$("#mektup-metin p, .mektup-imza, .mektup-video, .yilbasi, .indir-alan, .mektup-dugmeler", kap).forEach((e) => e.classList.add("gor"));
           requestAnimationFrame(() => { mektup.scrollTop = mektup.scrollHeight; sondaMi(); });
           return;
         }
@@ -1408,9 +1458,10 @@
   // (şarkı yoksa ya da takılırsa duvar saatiyle sürer).
   const Surpriz = (() => {
     const S = V.surpriz;
-    const sahne = $("#sahne-surpriz"), ara = $("#ara-an"), araSatir = $("#ara-satir"), psAlan = $("#ps-alan");
+    const sahne = $("#sahne-surpriz"), ara = $("#ara-an"), araSatir = $("#ara-satir");
+    const gs = $("#geri-sayim"), gsSayi = $("#gs-sayi"), gsDolu = $("#gs-dolu");
     if (!S || !S.biletler || !S.biletler.length) {
-      sahne.remove(); ara.remove(); psAlan.remove();
+      sahne.remove(); ara.remove(); gs.remove();
       return { sifirla() {}, ac() {}, durum: () => ({ yok: true }) };
     }
     const BEKLEME = 10000; // Best Friend başladıktan sonra
@@ -1439,7 +1490,6 @@
     })();
     $("#sz-not").innerHTML = `<b>${kacis(S.not_on)}</b> ${kacis(S.not)}`;
     $("#sz-ipucu").textContent = S.bilet_ipucu;
-    $("#ps-yazi").textContent = S.giris_dugme;
     $("#sz-tekrar").textContent = S.tekrar_dugme;
     $("#sz-mektup").textContent = S.mektup_dugme;
     $("#sz-bastan").textContent = V.arayuz.kart_tekrar;
@@ -1455,13 +1505,47 @@
       Buyutec.ac(S.biletler[+b.dataset.bilet].img, "Bilet " + (+b.dataset.bilet + 1), "bilet");
     });
 
-    // ---- 10 sn sayacı ve ara an ----
+    // ---- 10 sn sayacı (ekranda 10 → 1 geri sayım) ve ara an ----
     Muzik.dinle((id) => {
       if (id !== PARCALAR.ikinci || gorundu || araCalisiyor) return;
       clearTimeout(sayac); bekleyen = false;
       sayacBasi = performance.now(); olcum.bfBasladi = sayacBasi;
       sayac = setTimeout(() => { sayac = null; bekleyen = true; sonUygunsuz = 0; dene(); }, BEKLEME);
+      sayimBaslat();
     });
+    // geri sayım aynı saate bağlı: kalan = BEKLEME - (şimdi - sayacBasi)
+    let gsKare = null, gsSon = null, gsGizleZ = null;
+    function sayimBaslat() {
+      cancelAnimationFrame(gsKare); clearTimeout(gsGizleZ);
+      gsSon = null; olcum.sayim = [];
+      gs.hidden = false; gs.classList.remove("acik", "bitti"); void gs.offsetWidth; gs.classList.add("acik");
+      // sayım görünsün: mektup açıksa ve sayım ekranda değilse ona doğru kaydır
+      if (aktifSahne === "kart") {
+        const r = gs.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > innerHeight) gs.scrollIntoView({ block: "center", behavior: azHareket ? "auto" : "smooth" });
+      }
+      const kare = () => {
+        if (Muzik.durum().durduruldu) { clearTimeout(sayac); sayac = null; sayimGizle(); return; } // video yeniden oynuyor: şarkı dönünce yeniden başlar
+        const gecen = performance.now() - sayacBasi, kalan = Math.max(0, BEKLEME - gecen);
+        gsDolu.style.strokeDashoffset = (100 * (1 - kalan / BEKLEME)).toFixed(2);
+        if (kalan <= 0) { sayimGizle(); return; }
+        const n = Math.ceil(kalan / 1000);
+        if (n !== gsSon) {
+          gsSon = n; gsSayi.textContent = n; olcum.sayim.push([n, Math.round(gecen)]);
+          gsSayi.classList.remove("vur"); void gsSayi.offsetWidth; gsSayi.classList.add("vur");
+        }
+        gsKare = requestAnimationFrame(kare);
+      };
+      kare();
+    }
+    function sayimGizle(hemen) {
+      cancelAnimationFrame(gsKare); gsKare = null;
+      if (gs.hidden) return;
+      if (hemen) { gs.hidden = true; gs.classList.remove("acik", "bitti"); return; }
+      gs.classList.add("bitti");
+      clearTimeout(gsGizleZ);
+      gsGizleZ = setTimeout(() => { gs.hidden = true; gs.classList.remove("acik", "bitti"); }, 750);
+    }
     function dene() {
       clearTimeout(denemeZ);
       if (!bekleyen || gorundu || araCalisiyor) return;
@@ -1488,7 +1572,7 @@
         araSatir.className = "ara-satir s" + (j + 1);
         araSatir.textContent = satirlar[j];
         void araSatir.offsetWidth; araSatir.classList.add("gor");
-        if (j === 2) Muzik.surprizHazirla(1800); // son satırda şarkı kısılır, sürpriz şarkısı sessizce hazırlanır
+        if (j === 1) Muzik.surprizHazirla(1400); // ikinci satırda şarkı kısılır, sürpriz şarkısı sessizce hazırlanır (ortasına sarmaya vakit kalsın)
         await bekle(sure[j]);
         if (iptal()) return;
         araSatir.classList.add("git");
@@ -1504,22 +1588,17 @@
       clearTimeout(sayac); clearTimeout(denemeZ); sayac = null; bekleyen = false;
       gorundu = true; araJeton++;
       olcum.kaynak = kaynak; olcum.sahneAcildi = null;
-      if (kaynak === "oto") {
-        ara.classList.add("tam");
-        Muzik.surprizCal();
+      sayimGizle(true);
+      ara.hidden = false; ara.classList.add("acik", "tam");
+      Muzik.surprizCal();
+      setTimeout(() => {
+        sahneGec("surpriz", "sade");
         setTimeout(() => {
-          sahneGec("surpriz", "sade");
-          setTimeout(() => {
-            ara.classList.remove("acik", "tam");
-            setTimeout(() => { ara.hidden = true; araSatir.className = "ara-satir"; araSatir.textContent = ""; araCalisiyor = false; }, 1500);
-          }, 350);
-        }, 650);
-      } else {
-        Muzik.surprizCal();
-        sahneGec("surpriz", "karanlik");
-      }
+          ara.classList.remove("acik", "tam");
+          setTimeout(() => { ara.hidden = true; araSatir.className = "ara-satir"; araSatir.textContent = ""; araCalisiyor = false; }, 1500);
+        }, 350);
+      }, 650);
     }
-    $("#ps-dugme").addEventListener("click", () => gec("dokunus"));
 
     // ---- sahnenin zaman çizelgesi ----
     function sifirlaSahne() {
@@ -1565,6 +1644,7 @@
       sifirla() {
         clearTimeout(sayac); clearTimeout(denemeZ); sayac = null; bekleyen = false;
         araJeton++; araCalisiyor = false; gorundu = false;
+        sayimGizle(true);
         ara.classList.remove("acik", "tam"); ara.hidden = true; araSatir.className = "ara-satir"; araSatir.textContent = "";
       },
       durum: () => ({ gorundu, bekleyen, araCalisiyor, sayacKalan: sayac ? Math.max(0, BEKLEME - (performance.now() - sayacBasi)) : null, t, adim: i, olcum }),
