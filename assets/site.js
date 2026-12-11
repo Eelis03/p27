@@ -245,18 +245,56 @@
         if (susuk()) return;
         try { vur(.05, [5200, 3000], .07); vur(.07, [2600, 1600], .05, .07); } catch (e) { /* */ }
       },
+      tin() { // ince bir cam sesi: birkaç kısmi ton, hızlı sönüm
+        if (susuk()) return;
+        try {
+          const t = ctx.currentTime;
+          [[1568, .022, 1.6], [2350, .012, 1.1], [3920, .007, .7], [5230, .004, .45]].forEach(([f, k, sure]) => {
+            const o = ctx.createOscillator(), g = ctx.createGain();
+            o.type = "sine"; o.frequency.value = f;
+            g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(k, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + sure);
+            o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + sure + .05);
+          });
+        } catch (e) { /* */ }
+      },
     };
   })();
 
   /* ================= MÜZİK (YouTube) ================= */
   // Gizli oynatıcı: önce Last Christmas, mektuptaki video bitince Best Friend.
-  const PARCALAR = { ilk: "E8gmARGvPlI", ikinci: "OqBuXQLR4Y8" }; // Wham! - Last Christmas · Rex Orange County - Best Friend (Official Audio)
+  const PARCALAR = { ilk: "E8gmARGvPlI", ikinci: "OqBuXQLR4Y8", surpriz: "V6S2wEv5y6c" }; // Wham! - Last Christmas · Rex Orange County - Best Friend (Official Audio) · sürpriz şarkısı
+  // sürpriz şarkısı nakaratın ikinci girişinden başlar: satır kayıtta ~109,25 sn'de, bir nefes önce açılır
+  const BASLANGIC = { [PARCALAR.surpriz]: 109 };
+  // ortasından açılamayan oynatıcıda (ileri sarma takılırsa) şarkı en baştan çalar: sessiz kalmaktan iyidir
+  let ileriSarmaYok = false;
+  const bas = (id) => (ileriSarmaYok ? 0 : BASLANGIC[id] || 0);
   const ytBekleyenler = [];
   const ytHazirsa = (f) => { if (window.YT && YT.Player && ytHazirsa.oldu) f(); else ytBekleyenler.push(f); };
   const Muzik = (() => {
     const HEDEF_SES = 15;
+    const SES = { [PARCALAR.surpriz]: 17 }; // bu kayıt ~1 dB kısık: aynı düzeyde duyulsun
+    const hedefSes = () => SES[parca] || HEDEF_SES;
+    const dinleyiciler = [];
     let p = null, hazir = false, istendi = false, caliyor = false, sessiz = false, olu = false, durduruldu = false;
-    let parca = PARCALAR.ilk, solma = null, kontrol = null, onden = null;
+    let parca = PARCALAR.ilk, solma = null, kontrol = null, onden = null, surprizDeneme = 0, bekci = null;
+    function yenidenYukle() {
+      try { onden = null; p.setVolume(0); if (!sessiz) p.unMute(); p.loadVideoById({ videoId: parca, startSeconds: bas(parca) }); sesiAc(); } catch (e) { /* */ }
+    }
+    // sürpriz şarkısı başlamazsa: önce aynı yerden bir kez daha, o da olmazsa şarkının başından
+    function surprizYeniden() {
+      if (surprizDeneme >= 2) return;
+      surprizDeneme++;
+      if (surprizDeneme === 2) ileriSarmaYok = true;
+      console.info(surprizDeneme === 2 ? "Şarkı ortasından açılamadı, baştan çalıyor." : "Şarkı gecikti, yeniden yükleniyor.");
+      yenidenYukle(); bekciKur();
+    }
+    function bekciKur() {
+      clearTimeout(bekci);
+      bekci = setTimeout(() => {
+        if (olu || !p || parca !== PARCALAR.surpriz || caliyor || durduruldu) return;
+        surprizYeniden();
+      }, surprizDeneme ? 4000 : 5000);
+    }
     const dugme = $("#ses-dugme"), ac = $("#muzik-ac"), kutu = $("#yt-kutu");
 
     function yukle() {
@@ -281,7 +319,12 @@
           events: {
             onReady: () => { hazir = true; if (istendi && !durduruldu) cal(); },
             onStateChange: durum,
-            onError: (e) => { console.info("Müzik oynatılamadı (YouTube kodu " + e.data + ")."); kapat(); },
+            onError: (e) => {
+              console.info("Müzik oynatılamadı (YouTube kodu " + e.data + ").");
+              // sürpriz şarkısı takılırsa bütün müzik kapanmasın: yeniden dener (en son baştan), olmazsa yalnız bu şarkı susar
+              if (parca === PARCALAR.surpriz) { caliyor = false; surprizYeniden(); return; }
+              kapat();
+            },
           },
         });
       } catch (e) { console.info("Müzik oynatıcısı kurulamadı."); kapat(); return; }
@@ -310,15 +353,17 @@
     function durum(e) {
       if (e.data === 1) { // oynuyor
         if (onden) { // önden yüklenen şarkı tamponlandı: başında beklesin
-          onden = null; p.pauseVideo(); p.seekTo(0, true);
+          onden = null; p.pauseVideo(); p.seekTo(bas(parca), true);
           if (!sessiz) p.unMute();
           return;
         }
         if (durduruldu) { p.pauseVideo(); return; }
+        const yeniBasladi = !caliyor;
         caliyor = true; ac.hidden = true; kutu.classList.remove("goster");
         dugme.hidden = false; dugme.classList.toggle("kapali", sessiz);
+        if (yeniBasladi) dinleyiciler.forEach((f) => { try { f(parca); } catch (err) { console.info(err); } });
       } else if (e.data === 0) { // bitti: aynı şarkı başa sarar (döngü)
-        if (!durduruldu) { p.seekTo(0, true); p.playVideo(); }
+        if (!durduruldu) { p.seekTo(bas(parca), true); p.playVideo(); }
       } else if (e.data === 2) {
         caliyor = false;
       }
@@ -326,12 +371,26 @@
     function sesiAc() {
       clearInterval(solma);
       let v = 0;
+      const hedef = hedefSes(), aralik = parca === PARCALAR.surpriz ? 30 : 80; // sürpriz şarkısı ilk satırı kaçırmasın
       try { p.setVolume(0); } catch (e) { /* iOS ses düzeyi koddan ayarlanamaz */ }
       solma = setInterval(() => {
-        v = Math.min(HEDEF_SES, v + 1);
+        v = Math.min(hedef, v + 1);
         try { p.setVolume(v); } catch (e) { clearInterval(solma); }
-        if (v >= HEDEF_SES) clearInterval(solma);
-      }, 80);
+        if (v >= hedef) clearInterval(solma);
+      }, aralik);
+    }
+    // o an çalanı yumuşakça kıs, sonra devam et (çalan yoksa hemen)
+    function kis(sure, sonra) {
+      clearInterval(solma);
+      if (!p || !hazir || olu || !caliyor) { sonra(); return; }
+      let v = hedefSes();
+      try { v = p.getVolume(); } catch (e) { /* */ }
+      const adim = Math.max(.5, v / Math.max(1, sure / 50));
+      solma = setInterval(() => {
+        v = Math.max(0, v - adim);
+        try { p.setVolume(v); } catch (e) { /* */ }
+        if (v <= 0) { clearInterval(solma); sonra(); }
+      }, 50);
     }
     function cal() {
       if (olu || !p || durduruldu) return;
@@ -358,7 +417,7 @@
     function ondenYukle(id) {
       if (olu || !p || !hazir || parca === id) return;
       parca = id; onden = id; caliyor = false;
-      try { p.mute(); p.setVolume(0); p.loadVideoById({ videoId: id, startSeconds: 0 }); } catch (e) { onden = null; }
+      try { p.mute(); p.setVolume(0); p.loadVideoById({ videoId: id, startSeconds: bas(id) }); } catch (e) { onden = null; }
     }
     // başka bir şarkıya geç ve aynı kısık sesle, yumuşak girişle çal
     function parcaCal(id) {
@@ -372,7 +431,7 @@
       if (id !== parca) {
         parca = id;
         caliyor = false;
-        try { p.loadVideoById({ videoId: id, startSeconds: 0 }); } catch (e) { return; }
+        try { p.loadVideoById({ videoId: id, startSeconds: bas(id) }); } catch (e) { return; }
       }
       cal();
     }
@@ -402,7 +461,31 @@
       durdur,
       ikinciSarki() { parcaCal(PARCALAR.ikinci); },
       sifirla() { if (istendi) parcaCal(PARCALAR.ilk); else { durduruldu = false; parca = PARCALAR.ilk; } },
-      durum: () => ({ hazir, istendi, caliyor, olu, sessiz, durduruldu, parca, st: p && p.getPlayerState ? p.getPlayerState() : null, ses: p && p.getVolume ? p.getVolume() : null }),
+      // bir şarkı (yeniden) çalmaya başlayınca haber ver: f(videoId)
+      dinle(f) { dinleyiciler.push(f); },
+      // sürpriz: çalanı kıs ve sürpriz şarkısını sessizce önden yükle (dokunuşsuz geçişte gecikme olmasın)
+      surprizHazirla(sure) {
+        if (olu || !p || !hazir || parca === PARCALAR.surpriz) return;
+        kis(sure, () => { durduruldu = false; ondenYukle(PARCALAR.surpriz); });
+      },
+      // sürpriz şarkısını çal; başka şarkı çalıyorsa önce kısa bir kısma
+      surprizCal() {
+        if (olu) return;
+        surprizDeneme = 0;
+        if (parca === PARCALAR.surpriz || !caliyor) { parcaCal(PARCALAR.surpriz); bekciKur(); return; }
+        kis(450, () => { parcaCal(PARCALAR.surpriz); bekciKur(); });
+      },
+      surprizBastan() {
+        if (olu || !p || !hazir || parca !== PARCALAR.surpriz) { this.surprizCal(); return; }
+        try { p.seekTo(bas(parca), true); } catch (e) { /* */ }
+        parcaCal(PARCALAR.surpriz);
+      },
+      // sürpriz şarkısı çalıyorsa başlangıç satırından bu yana geçen süre (sn), yoksa null
+      surprizZamani() {
+        if (!p || !hazir || olu || parca !== PARCALAR.surpriz || !caliyor || onden) return null;
+        try { return p.getCurrentTime() - bas(parca); } catch (e) { return null; }
+      },
+      durum: () => ({ hazir, istendi, caliyor, olu, sessiz, durduruldu, parca, st: p && p.getPlayerState ? p.getPlayerState() : null, ses: p && p.getVolume ? p.getVolume() : null, zaman: p && p.getCurrentTime ? p.getCurrentTime() : null }),
     };
   })();
 
@@ -861,15 +944,16 @@
     let onceki = null;
     function kapat() {
       kutu.classList.remove("acik");
-      setTimeout(() => { kutu.hidden = true; img.removeAttribute("src"); }, 400);
+      setTimeout(() => { kutu.hidden = true; img.removeAttribute("src"); kutu.classList.remove("bilet"); }, 400);
       if (onceki) onceki.focus({ preventScroll: true });
     }
     kutu.addEventListener("click", (e) => { if (e.target === kutu || e.target.closest(".buyutec-kapat")) kapat(); });
     addEventListener("keydown", (e) => { if (e.key === "Escape" && !kutu.hidden) kapat(); });
     return {
-      ac(src, metin) {
+      ac(src, metin, sinif) {
         onceki = document.activeElement;
-        img.src = src; img.alt = metin || ""; yazi.textContent = metin || "";
+        kutu.classList.toggle("bilet", sinif === "bilet");
+        img.src = src; img.alt = metin || ""; yazi.textContent = sinif === "bilet" ? "" : (metin || "");
         kutu.hidden = false; void kutu.offsetWidth; kutu.classList.add("acik");
         $("#buyutec-kapat").focus({ preventScroll: true });
       },
@@ -1047,7 +1131,22 @@
   /* ================= KUTLAMA: konfeti + havai fişek ================= */
   const Konfeti = (() => {
     const c = $("#konfeti"), ctx = c.getContext("2d");
-    let parca = [], roket = [], kivilcim = [], calis = false, dpr = 1;
+    let parca = [], roket = [], kivilcim = [], calis = false, dpr = 1, papatyaResim = null;
+    function papatyaCiz() { // bir kez çizilir, sonra resim olarak kullanılır
+      const r = document.createElement("canvas"); r.width = r.height = 96;
+      const x = r.getContext("2d"); x.translate(48, 48);
+      for (let i = 0; i < 16; i++) {
+        x.save(); x.rotate(i / 16 * Math.PI * 2 + (i % 2) * .06);
+        const g = x.createLinearGradient(0, 0, 0, -44); g.addColorStop(0, "#efe6d6"); g.addColorStop(.35, "#fffdf8"); g.addColorStop(1, "#ffffff");
+        x.fillStyle = g; x.beginPath(); x.ellipse(0, -25, 6.4, 19, 0, 0, Math.PI * 2); x.fill();
+        x.strokeStyle = "rgba(160,140,110,.35)"; x.lineWidth = .8; x.stroke(); x.restore();
+      }
+      const m = x.createRadialGradient(-3, -3, 1, 0, 0, 13); m.addColorStop(0, "#ffe27a"); m.addColorStop(.6, "#f2b52e"); m.addColorStop(1, "#c98612");
+      x.fillStyle = m; x.beginPath(); x.arc(0, 0, 12.5, 0, Math.PI * 2); x.fill();
+      x.fillStyle = "rgba(150,90,10,.45)";
+      for (let i = 0; i < 26; i++) { const a = i * 2.4, d = Math.sqrt(i / 26) * 10; x.beginPath(); x.arc(Math.cos(a) * d, Math.sin(a) * d, .9, 0, 7); x.fill(); }
+      return r;
+    }
     const RENK = ["#d8b36a", "#f3dca2", "#e9a7ae", "#a8243a", "#f7f0e3", "#c99a4c"];
     const ISIK = [["#f6c75a", "#e09a2c"], ["#f07a92", "#c8304e"], ["#ffe9b0", "#d8a640"], ["#e65a74", "#a8243a"], ["#f9d98a", "#e0607a"]];
     function boyut() { dpr = Math.min(devicePixelRatio || 1, 2); c.width = innerWidth * dpr; c.height = innerHeight * dpr; }
@@ -1105,6 +1204,8 @@
         ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, p.omur)) * .92;
         ctx.translate(p.x, p.y); ctx.rotate(p.aci); ctx.fillStyle = p.renk;
         if (p.kalp) kalpCiz(p.boy);
+        else if (p.papatya) { const s = p.boy; ctx.drawImage(papatyaResim, -s / 2, -s / 2, s, s); }
+        else if (p.yaprak) { ctx.scale(1, Math.abs(Math.cos(p.faz * .9)) * .7 + .3); ctx.beginPath(); ctx.ellipse(0, 0, p.boy * .28, p.boy, 0, 0, Math.PI * 2); ctx.fill(); }
         else { ctx.scale(1, Math.abs(Math.cos(p.faz * 1.3)) * .8 + .2); ctx.fillRect(-p.boy / 2, -p.boy / 4, p.boy, p.boy / 2); }
         ctx.restore();
       }
@@ -1143,6 +1244,23 @@
         boyut();
         const n = buyuk ? 9 : 4;
         for (let i = 0; i < n; i++) roketAt(i * (buyuk ? 420 : 560) + Math.random() * 200);
+        dongu();
+      },
+      // papatyalar ve beyaz yapraklar, yavaşça süzülür
+      papatya(n) {
+        if (azHareket) return;
+        boyut();
+        if (!papatyaResim) papatyaResim = papatyaCiz();
+        for (let i = 0; i < n; i++) {
+          const butun = i % 4 === 0;
+          parca.push({
+            x: Math.random() * c.width, y: -30 * dpr - Math.random() * c.height * .3,
+            vy: (.45 + Math.random() * .7) * dpr, vx: (Math.random() - .5) * .5 * dpr,
+            boy: (butun ? 20 + Math.random() * 14 : 6 + Math.random() * 4) * dpr,
+            aci: Math.random() * 6.28, don: (Math.random() - .5) * (butun ? .025 : .06), faz: Math.random() * 6.28,
+            renk: "#fffaf0", papatya: butun, yaprak: !butun, bekle: Math.random() * 5200, omur: 1,
+          });
+        }
         dongu();
       },
       boyut,
@@ -1190,7 +1308,7 @@
   /* ================= 5. KART ================= */
   sahneler.kart = (() => {
     const zarf = $("#zarf"), kap = $("#mektup-kap"), ipucu = $("#zarf-ipucu"), mektup = $("#mektup");
-    let acildi = false, zamanlar = [], gozlemci = null;
+    let acildi = false, zamanlar = [], gozlemci = null, dogrudanAcik = false;
     // her paragrafın kelimelerine satırına göre gecikme ver: satır satır, soldan sağa yazılır
     function satirlariHazirla() {
       $$("#mektup-metin p").forEach((p) => {
@@ -1212,7 +1330,7 @@
           gozlemci.unobserve(g.target);
         });
       }, { root: mektup, threshold: .12, rootMargin: "0px 0px -6% 0px" });
-      $$("#mektup-metin p, .mektup-imza, .mektup-video, .yilbasi, .indir-alan, .mektup-dugmeler", kap).forEach((e) => gozlemci.observe(e));
+      $$("#mektup-metin p, .mektup-imza, .mektup-video, .yilbasi, .indir-alan, .ps-alan, .mektup-dugmeler", kap).forEach((e) => gozlemci.observe(e));
     }
     async function ac() {
       if (acildi) return;
@@ -1259,15 +1377,197 @@
       zarf.style.animation = "none"; void zarf.offsetWidth; zarf.style.animation = "";
       Yilbasi.sifirla();
     }
-    $("#bastan").addEventListener("click", () => { Video.sifirla(); Muzik.sifirla(); Kitap.basaGit(); sahneGec("kapak", "karanlik"); });
+    $("#bastan").addEventListener("click", bastanOku);
     $("#kitaba-don").addEventListener("click", () => { Kitap.hazirla(); Kitap.sonaGit(); sahneGec("kitap", "sis"); });
     return {
+      // sürprizden "mektuba dön": zarf yeniden açılmaz, mektup açık ve sonunda gelir
+      acikDon() { dogrudanAcik = true; },
+      acikMi: () => kap.classList.contains("acik"),
       giris() {
         sifirla(); Video.kur(); Yilbasi.basla();
+        if (dogrudanAcik) {
+          dogrudanAcik = false; acildi = true;
+          zarf.classList.add("kirik", "acik", "gidiyor");
+          kap.classList.add("gorunur", "acik", "yazili");
+          $$("#mektup-metin p, .mektup-imza, .mektup-video, .yilbasi, .indir-alan, .ps-alan, .mektup-dugmeler", kap).forEach((e) => e.classList.add("gor"));
+          requestAnimationFrame(() => { mektup.scrollTop = mektup.scrollHeight; sondaMi(); });
+          return;
+        }
         zamanlar.push(setTimeout(() => { if (!acildi) ipucu.classList.add("gorunur"); }, azHareket ? 100 : 2200));
         zamanlar.push(setTimeout(ac, azHareket ? 300 : 9000)); // dokunulmazsa kendiliğinden açılır
       },
       cikis() { Kar.yogun(1); Video.dur(); Yilbasi.dur(); acildi = true; zamanlar.forEach(clearTimeout); setTimeout(() => { if (aktifSahne !== "kart") sifirla(); }, 1200); },
+    };
+  })();
+
+  function bastanOku() { Video.sifirla(); Muzik.sifirla(); Surpriz.sifirla(); Kitap.basaGit(); sahneGec("kapak", "karanlik"); }
+
+  /* ================= 6. SON SÜRPRİZ ================= */
+  // Best Friend çalmaya başlayınca 10 sn → üç kısa satır (ara an) → sahne kendiliğinden açılır, şarkı değişir.
+  // Yedek giriş: mektubun altındaki küçük düğme. Sahnenin akışı sürpriz şarkısının zamanına bağlıdır
+  // (şarkı yoksa ya da takılırsa duvar saatiyle sürer).
+  const Surpriz = (() => {
+    const S = V.surpriz;
+    const sahne = $("#sahne-surpriz"), ara = $("#ara-an"), araSatir = $("#ara-satir"), psAlan = $("#ps-alan");
+    if (!S || !S.biletler || !S.biletler.length) {
+      sahne.remove(); ara.remove(); psAlan.remove();
+      return { sifirla() {}, ac() {}, durum: () => ({ yok: true }) };
+    }
+    const BEKLEME = 10000; // Best Friend başladıktan sonra
+    // sahne adımları (sn, şarkının başlangıç satırından itibaren):
+    // ışıklar · başlık · kadeh iner · 1. cümle · biletler · 2. cümle · final · not · düğmeler (önemli anlar şarkının satırlarına denk gelir)
+    const ADIMLAR = [[.2, "a1"], [1.5, "a2"], [2.9, "a3"], [7.7, "a4"], [13.3, "a5"], [17, "a6"], [19.8, "a7"], [23.4, "a8"], [25.4, "a9"]];
+    const biletKap = $("#sz-biletler");
+    let sayac = null, sayacBasi = 0, bekleyen = false, denemeZ = null, sonUygunsuz = 0;
+    let gorundu = false, araCalisiyor = false, araJeton = 0, tik = null, t = 0, i = 0, sonDuvar = 0, sonMuzik = null, sonIlerleme = 0;
+    const olcum = { bfBasladi: null, araBasladi: null, sahneAcildi: null, kaynak: null };
+
+    // ---- metinler ----
+    const kelimeler = (e, metin) => {
+      e.innerHTML = String(metin).split(/(\s+)/).map((w) => (/^\s+$/.test(w) || !w ? w : `<span class="kk">${kacis(w)}</span>`)).join("");
+      $$(".kk", e).forEach((k, j) => k.style.setProperty("--i", j));
+    };
+    $("#sz-baslik").textContent = S.baslik;
+    kelimeler($("#sz-c1"), S.cumle_1);
+    kelimeler($("#sz-c2"), S.cumle_2);
+    (() => { // final: baştaki küçük harfli kelimeler giriş, "~" sonrası kutlama satırı
+      const f = $("#sz-final"), m = String(S.cumle_3).match(/^(.*?~)\s+(.+)$/);
+      if (!m) { f.innerHTML = `<span class="szf-ana">${kacis(S.cumle_3)}</span>`; return; }
+      const on = m[1].match(/^((?:[a-zçğıöşü][^\s]*\s+)+)(.+)$/);
+      f.innerHTML = (on ? `<span class="szf-on">${kacis(on[1].trim())}</span> <span class="szf-ana">${kacis(on[2])}</span>` : `<span class="szf-ana">${kacis(m[1])}</span>`)
+        + ` <span class="szf-kutla">${kacis(m[2])}</span>`;
+    })();
+    $("#sz-not").innerHTML = `<b>${kacis(S.not_on)}</b> ${kacis(S.not)}`;
+    $("#sz-ipucu").textContent = S.bilet_ipucu;
+    $("#ps-yazi").textContent = S.giris_dugme;
+    $("#sz-tekrar").textContent = S.tekrar_dugme;
+    $("#sz-mektup").textContent = S.mektup_dugme;
+    $("#sz-bastan").textContent = V.arayuz.kart_tekrar;
+    const GLASS = '<svg viewBox="0 0 40 60" aria-hidden="true"><path d="M20 22c-7 .5-11.5 6-11 13 .3 6 1.6 11 2.3 15h17.4c.7-4 2-9 2.3-15 .5-7-4-12.5-11-13z" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M9.6 30h20.8c-.4-4.5-4-8-10.4-8.2-6.4.2-10 3.7-10.4 8.2z" fill="currentColor" opacity=".55"/><path d="M19.3 5h1.4l-.2 16.5h-1z" fill="currentColor"/><ellipse cx="20" cy="4.5" rx="9" ry="1.6" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M15 54.5c2-1.5 8-1.5 10 0" fill="none" stroke="currentColor" stroke-width=".9"/></svg>';
+    biletKap.innerHTML = S.biletler.map((b, j) => `<button class="sz-bilet b${j + 1}" type="button" data-bilet="${j}" aria-label="Bilet ${j + 1}, büyüt" style="--j:${j}">
+        <span class="szb-kagit" style="aspect-ratio:${b.w} / ${b.h}">
+          <img src="${b.img}" width="${b.w}" height="${b.h}" alt="" draggable="false">
+          <span class="szb-delik" aria-hidden="true"></span><span class="szb-sus" aria-hidden="true">${GLASS}</span><span class="szb-parilti" aria-hidden="true"></span>
+        </span></button>`).join("");
+    biletKap.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-bilet]");
+      if (!b || !sahne.classList.contains("a5")) return;
+      Buyutec.ac(S.biletler[+b.dataset.bilet].img, "Bilet " + (+b.dataset.bilet + 1), "bilet");
+    });
+
+    // ---- 10 sn sayacı ve ara an ----
+    Muzik.dinle((id) => {
+      if (id !== PARCALAR.ikinci || gorundu || araCalisiyor) return;
+      clearTimeout(sayac); bekleyen = false;
+      sayacBasi = performance.now(); olcum.bfBasladi = sayacBasi;
+      sayac = setTimeout(() => { sayac = null; bekleyen = true; sonUygunsuz = 0; dene(); }, BEKLEME);
+    });
+    function dene() {
+      clearTimeout(denemeZ);
+      if (!bekleyen || gorundu || araCalisiyor) return;
+      if (Muzik.durum().durduruldu) { bekleyen = false; return; } // video yeniden oynuyor: şarkı dönünce sayaç yeniden kurulur
+      const uygun = aktifSahne === "kart" && sahneler.kart.acikMi() && !document.hidden && $("#buyutec").hidden;
+      const simdi = performance.now();
+      if (!uygun) { sonUygunsuz = simdi; denemeZ = setTimeout(dene, 1000); return; }
+      if (sonUygunsuz && simdi - sonUygunsuz < 3000) { denemeZ = setTimeout(dene, 600); return; } // mektuba yeni döndüyse biraz bekle
+      bekleyen = false;
+      araAn();
+    }
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && bekleyen) dene(); });
+
+    async function araAn() {
+      araCalisiyor = true;
+      const jeton = ++araJeton;
+      olcum.araBasladi = performance.now();
+      const iptal = () => jeton !== araJeton;
+      ara.hidden = false; void ara.offsetWidth; ara.classList.add("acik");
+      await bekle(1300);
+      const satirlar = [S.ara_1, S.ara_2, S.ara_3], sure = [2300, 1700, 2700];
+      for (let j = 0; j < 3; j++) {
+        if (iptal()) return;
+        araSatir.className = "ara-satir s" + (j + 1);
+        araSatir.textContent = satirlar[j];
+        void araSatir.offsetWidth; araSatir.classList.add("gor");
+        if (j === 2) Muzik.surprizHazirla(1800); // son satırda şarkı kısılır, sürpriz şarkısı sessizce hazırlanır
+        await bekle(sure[j]);
+        if (iptal()) return;
+        araSatir.classList.add("git");
+        await bekle(j === 2 ? 700 : 850);
+      }
+      if (iptal()) return;
+      gec("oto");
+    }
+    ara.addEventListener("click", () => { if (araCalisiyor && !gorundu) gec("oto"); }); // dokunan beklemeden geçer
+
+    // ---- sahneye geçiş ----
+    function gec(kaynak) {
+      clearTimeout(sayac); clearTimeout(denemeZ); sayac = null; bekleyen = false;
+      gorundu = true; araJeton++;
+      olcum.kaynak = kaynak; olcum.sahneAcildi = null;
+      if (kaynak === "oto") {
+        ara.classList.add("tam");
+        Muzik.surprizCal();
+        setTimeout(() => {
+          sahneGec("surpriz", "sade");
+          setTimeout(() => {
+            ara.classList.remove("acik", "tam");
+            setTimeout(() => { ara.hidden = true; araSatir.className = "ara-satir"; araSatir.textContent = ""; araCalisiyor = false; }, 1500);
+          }, 350);
+        }, 650);
+      } else {
+        Muzik.surprizCal();
+        sahneGec("surpriz", "karanlik");
+      }
+    }
+    $("#ps-dugme").addEventListener("click", () => gec("dokunus"));
+
+    // ---- sahnenin zaman çizelgesi ----
+    function sifirlaSahne() {
+      clearInterval(tik); tik = null;
+      sahne.classList.remove(...ADIMLAR.map((a) => a[1]), "bitti");
+      t = 0; i = 0; sonMuzik = null;
+    }
+    function uygula(ad) {
+      sahne.classList.add(ad);
+      if (ad === "a3" && !azHareket) setTimeout(() => { if (sahne.classList.contains("a3") && !sahne.classList.contains("a5")) Efekt.tin(); }, 1660);
+      if (ad === "a5") Kar.spot(.55);
+      if (ad === "a7") { Kar.yogun(1.5); Konfeti.patlat(); Konfeti.papatya(innerWidth < 760 ? 26 : 40); setTimeout(() => Konfeti.havaiFisek(true), 500); }
+    }
+    function kare() {
+      const simdi = performance.now(), dt = Math.min(.5, (simdi - sonDuvar) / 1000); sonDuvar = simdi;
+      const m = Muzik.surprizZamani();
+      if (m != null && m > -1 && m < 120) {
+        if (sonMuzik == null || m > sonMuzik + .01) { sonIlerleme = simdi; if (m > t) t = m; } // şarkı ilerliyor: sahne şarkıya uyar
+        else if (simdi - sonIlerleme > 1500) t += dt; // şarkı takıldı: duvar saatiyle sür
+        sonMuzik = m;
+      } else t += dt;
+      while (i < ADIMLAR.length && t >= ADIMLAR[i][0]) uygula(ADIMLAR[i++][1]);
+      if (i >= ADIMLAR.length) { clearInterval(tik); tik = null; sahne.classList.add("bitti"); }
+    }
+    function oynat() {
+      sifirlaSahne();
+      sahne.scrollTop = 0;
+      Konfeti.boyut();
+      if (azHareket) { ADIMLAR.forEach((a) => sahne.classList.add(a[1])); sahne.classList.add("bitti"); return; }
+      sonDuvar = performance.now(); sonIlerleme = sonDuvar;
+      tik = setInterval(kare, 100);
+    }
+    $("#sz-tekrar").addEventListener("click", () => { Muzik.surprizBastan(); oynat(); });
+    $("#sz-mektup").addEventListener("click", () => { sahneler.kart.acikDon(); sahneGec("kart", "sis"); });
+    $("#sz-bastan").addEventListener("click", bastanOku);
+
+    sahneler.surpriz = {
+      giris() { olcum.sahneAcildi = performance.now(); document.body.classList.add("sz-acik"); Kar.spot(1); Kar.yogun(.75); oynat(); },
+      cikis() { clearInterval(tik); tik = null; document.body.classList.remove("sz-acik"); Kar.spot(0); Kar.yogun(1); setTimeout(() => { if (aktifSahne !== "surpriz") sifirlaSahne(); }, 1300); },
+    };
+    return {
+      ac: gec,
+      sifirla() {
+        clearTimeout(sayac); clearTimeout(denemeZ); sayac = null; bekleyen = false;
+        araJeton++; araCalisiyor = false; gorundu = false;
+        ara.classList.remove("acik", "tam"); ara.hidden = true; araSatir.className = "ara-satir"; araSatir.textContent = "";
+      },
+      durum: () => ({ gorundu, bekleyen, araCalisiyor, sayacKalan: sayac ? Math.max(0, BEKLEME - (performance.now() - sayacBasi)) : null, t, adim: i, olcum }),
     };
   })();
 
@@ -1312,10 +1612,10 @@
   Muzik.yukle();
   $("#kitabi-ac").addEventListener("click", kitabiAc);
 
-  window.__playbook = { sahneGec, Kitap, Buyutec, Muzik, Video, Konfeti, Yilbasi, Acilis, sayfaya: (i) => Kitap.sayfaya(i), aktif: () => aktifSahne };
-  // test/önizleme kolaylığı: adres sonuna #kitap, #foto, #pano, #kart
+  window.__playbook = { sahneGec, Kitap, Buyutec, Muzik, Video, Konfeti, Yilbasi, Acilis, Surpriz, sayfaya: (i) => Kitap.sayfaya(i), aktif: () => aktifSahne };
+  // test/önizleme kolaylığı: adres sonuna #kitap, #foto, #pano, #kart, #surpriz
   const dogrudan = location.hash.replace("#", "");
-  if (["kitap", "foto", "pano", "kart"].includes(dogrudan)) {
+  if (["kitap", "foto", "pano", "kart", "surpriz"].includes(dogrudan) && $("#sahne-" + dogrudan)) {
     document.body.classList.remove("intro");
     document.body.classList.add("i-perde", "i-isik", "i-kitap", "i-parla", "i-hazir");
     if (dogrudan === "kitap") Kitap.hazirla();
